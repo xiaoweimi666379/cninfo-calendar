@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>股东大会日历</title>
+<style>
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #fafafa; color: #222; margin: 0; padding: 24px;
+  }
+  h1 { margin: 0 0 6px; font-size: 22px; }
+  .meta { color: #666; font-size: 13px; margin-bottom: 18px; }
+  .meta b { color: #d32f2f; }
+  .cal {
+    display: grid; grid-template-columns: repeat(7, 1fr);
+    gap: 4px; background: #ddd; border: 1px solid #ddd;
+    max-width: 1500px;
+  }
+  .cal-header {
+    background: #263238; color: #fff; padding: 8px; text-align: center;
+    font-weight: 600; font-size: 13px;
+  }
+  .cal-header.weekend { background: #455a64; }
+  .day {
+    min-height: 110px; padding: 6px; border: 1px solid transparent;
+    font-size: 12px; overflow: hidden;
+  }
+  .day.busy { min-height: 380px; }
+  .day .list-wrap { max-height: 350px; overflow-y: auto; }
+  .day .list-wrap::-webkit-scrollbar { width: 4px; }
+  .day .list-wrap::-webkit-scrollbar-thumb { background: #ccc; border-radius: 2px; }
+  .day .head {
+    display: flex; justify-content: space-between; align-items: center;
+    font-weight: 600; margin-bottom: 4px;
+  }
+  .day .head .dn { font-size: 14px; }
+  .day .count {
+    color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 10px;
+    font-weight: 500;
+  }
+  .day .list { display: flex; flex-direction: column; gap: 2px; }
+  .day .item {
+    display: flex; gap: 4px; cursor: pointer;
+    padding: 2px 4px; border-radius: 3px; background: #f5f9ff;
+    font-size: 11px; line-height: 1.4;
+  }
+  .day .item:hover { background: #fff3e0; }
+  .day .item .t { color: #d84315; font-weight: 600; min-width: 36px; }
+  .day .item .n { flex: 1; color: #1565c0; font-weight: 500;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .day .item .c { color: #666; font-size: 10px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 70px; }
+  #tip {
+    position: fixed; background: #fff; border: 1px solid #ccc;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.15); padding: 12px;
+    border-radius: 6px; max-width: 380px; font-size: 13px; line-height: 1.6;
+    display: none; z-index: 1000;
+  }
+  #tip h3 { margin: 0 0 6px; font-size: 14px; color: #1565c0; }
+  #tip .row { margin: 2px 0; }
+  #tip .label { color: #888; display: inline-block; width: 60px; }
+  #tip a { color: #d84315; text-decoration: none; font-size: 12px; }
+  .stats {
+    display: flex; gap: 20px; margin: 18px 0; flex-wrap: wrap;
+    max-width: 1500px;
+  }
+  .stat-card {
+    background: #fff; border: 1px solid #e0e0e0; border-radius: 6px;
+    padding: 12px 18px; min-width: 120px;
+  }
+  .stat-card .v { font-size: 22px; font-weight: 700; color: #d32f2f; }
+  .stat-card .l { font-size: 12px; color: #666; }
+  .cities {
+    max-width: 1500px; background: #fff; border: 1px solid #e0e0e0;
+    border-radius: 6px; padding: 12px 18px; margin-bottom: 18px;
+    font-size: 13px;
+  }
+  .cities .chip {
+    display: inline-block; background: #e3f2fd; color: #1565c0;
+    padding: 3px 10px; border-radius: 12px; margin: 2px 4px;
+  }
+  .cities .chip b { color: #d32f2f; margin-left: 4px; }
+  .legend { font-size: 12px; color: #666; margin: 10px 0; }
+  .legend span { display: inline-block; margin-right: 14px; }
+  .legend .dot {
+    display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+    margin-right: 4px; vertical-align: middle;
+  }
+  .export-btn {
+    float: right; margin-left: 8px;
+    background: #2e7d32; color: #fff; border: none; padding: 8px 16px;
+    border-radius: 6px; font-size: 14px; font-weight: 500; cursor: pointer;
+    box-shadow: 0 2px 6px rgba(46,125,50,0.3);
+  }
+  .export-btn:hover { background: #1b5e20; }
+  .export-btn.secondary { background: #1565c0; }
+  .export-btn.secondary:hover { background: #0d47a1; }
+  .export-btn:disabled { background: #999; }
+  #exportToast {
+    position: fixed; bottom: 30px; right: 30px; background: #323232;
+    color: #fff; padding: 12px 20px; border-radius: 6px; font-size: 14px;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.3); opacity: 0; transition: opacity 0.3s;
+    z-index: 2000;
+  }
+  #exportToast.show { opacity: 1; }
+  .month-tag {
+    display: inline-block; padding: 2px 8px; border-radius: 4px;
+    font-size: 11px; margin-left: 4px; font-weight: 600;
+  }
+  .month-8 { background: #ffe0b2; color: #e65100; }
+  .month-9 { background: #bbdefb; color: #0d47a1; }
+</style>
+</head>
+<body>
+
+<h1>📅 股东大会日历
+  <button id="exportXlsx" class="export-btn">📊 导出 Excel</button>
+  <button id="exportCsv" class="export-btn secondary">📄 导出 CSV</button>
+</h1>
+<div class="meta">
+  数据源: <b>巨潮资讯网</b> · 共 <b>29</b> 场会议 · 最近更新: <b>2026-12-25 20:22</b>
+</div>
+
+<div class="stats">
+  <div class="stat-card"><div class="v">29</div><div class="l">总场次</div></div>
+  <div class="stat-card"><div class="v">10</div><div class="l">2026 年 12 月召开</div></div>
+  <div class="stat-card"><div class="v">8</div><div class="l">有会议天数</div></div>
+  <div class="stat-card"><div class="v">14</div><div class="l">单日最多</div></div>
+</div>
+
+<div class="cities">
+  <b>📍 城市分布 Top 10:</b>
+  <span class="chip">杭州市<b>2</b></span><span class="chip">合肥市<b>2</b></span><span class="chip">石家庄市<b>2</b></span><span class="chip">西安市<b>2</b></span><span class="chip">深圳市<b>2</b></span><span class="chip">治区南宁市<b>1</b></span><span class="chip">成都市<b>1</b></span><span class="chip">天津市<b>1</b></span><span class="chip">无锡市<b>1</b></span><span class="chip">鞍山市<b>1</b></span>
+</div>
+
+
+<div class="aug-section">
+  <b>📌 月度分布:</b> 2026-12 共 10 场 · 2027-01 共 19 场
+</div>
+
+
+<div class="legend">
+  <span><span class="dot" style="background:#4caf50;"></span>1-4 家</span>
+  <span><span class="dot" style="background:#ff9800;"></span>5-9 家</span>
+  <span><span class="dot" style="background:#ff5722;"></span>≥ 10 家</span>
+</div>
+
+<div class="cal">
+  <div class="cal-header">周一</div><div class="cal-header">周二</div><div class="cal-header">周三</div><div class="cal-header">周四</div><div class="cal-header">周五</div><div class="cal-header weekend">周六</div><div class="cal-header weekend">周日</div>
+  
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">28</span>
+        <div class="count" style="background:#4caf50;">1 家</div>
+      </div>
+      <div class="list-wrap"><div class="list"><div class="item" data-sec="000582" data-name="北部湾港" data-time="15:30" data-loc="广西壮族自治区南宁市良庆区体强路12号北" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225739997.PDF" data-title="关于召开2026年第三次临时股东会的提示性公告"><span class="t">15:30</span> <span class="n">北部湾港</span><span class="c">治区南宁市</span></div></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">29</span>
+        <div class="count" style="background:#4caf50;">3 家</div>
+      </div>
+      <div class="list-wrap"><div class="list"><div class="item" data-sec="601669" data-name="中国电建" data-time="09:00" data-loc="None" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225740699.PDF" data-title="中国电力建设股份有限公司2026年第二次临时股东会会议资料"><span class="t">09:00</span> <span class="n">中国电建</span><span class="c">—</span></div><div class="item" data-sec="600039" data-name="四川路桥" data-time="14:30" data-loc="成都市武侯区金兴中路 166 号" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225739885.PDF" data-title="四川路桥2026年第九次临时股东会会议资料"><span class="t">14:30</span> <span class="n">四川路桥</span><span class="c">成都市</span></div><div class="item" data-sec="300188" data-name="国投智能" data-time="15:00" data-loc="None" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225742286.PDF" data-title="关于召开公司2026年第一次临时股东会的提示性公告"><span class="t">15:00</span> <span class="n">国投智能</span><span class="c">—</span></div></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">30</span>
+        <div class="count" style="background:#4caf50;">4 家</div>
+      </div>
+      <div class="list-wrap"><div class="list"><div class="item" data-sec="603049" data-name="中策橡胶" data-time="14:00" data-loc="浙江省杭州市钱塘区一号大街一号中策橡胶集团股份有限公" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225739887.PDF" data-title="2026年第三次临时股东会会议资料"><span class="t">14:00</span> <span class="n">中策橡胶</span><span class="c">杭州市</span></div><div class="item" data-sec="688586" data-name="江航装备" data-time="14:00" data-loc="安徽省合肥市包河工业区延安路 35 号公司会议室" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225740579.PDF" data-title="江航装备2026年第三次临时股东会会议资料"><span class="t">14:00</span> <span class="n">江航装备</span><span class="c">合肥市</span></div><div class="item" data-sec="688120" data-name="华海清科" data-time="14:30" data-loc="天津市津南区咸水沽镇聚兴道 11 号 2 号楼 2102 会议室" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225741111.PDF" data-title="2026年第六次临时股东会会议资料"><span class="t">14:30</span> <span class="n">华海清科</span><span class="c">天津市</span></div><div class="item" data-sec="600722" data-name="金牛化工" data-time="15:00" data-loc="河北省石家庄市鹿泉区新兴路科瀛智创谷 32 号楼六楼会议室" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225739987.PDF" data-title="金牛化工关于召开2026年第三次临时股东会的提示性公告"><span class="t">15:00</span> <span class="n">金牛化工</span><span class="c">石家庄市</span></div></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">31</span>
+        <div class="count" style="background:#4caf50;">2 家</div>
+      </div>
+      <div class="list-wrap"><div class="list"><div class="item" data-sec="688809" data-name="强一股份" data-time="14:00" data-loc="苏州工业园区东长路 88 号 S3 幢公司会议室" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225743812.PDF" data-title="2026年第七次临时股东会会议资料"><span class="t">14:00</span> <span class="n">强一股份</span><span class="c">—</span></div><div class="item" data-sec="300185" data-name="通裕重工" data-time="14:30" data-loc="山东省德州（禹城）国家高新技术产业开发区本公司7楼会议" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225742480.PDF" data-title="关于召开2026年第四次临时股东会的提示性公告"><span class="t">14:30</span> <span class="n">通裕重工</span><span class="c">—</span></div></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">1</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#fff8f0;">
+      <div class="head" style="color:#222;">
+        <span class="dn">2</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#fff8f0;">
+      <div class="head" style="color:#222;">
+        <span class="dn">3</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">4</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">5</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">6</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">7</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day busy" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">8</span>
+        <div class="count" style="background:#ff5722;">14 家</div>
+      </div>
+      <div class="list-wrap"><div class="list"><div class="item" data-sec="601179" data-name="中国西电" data-time="09:30" data-loc="西安市高新区唐兴路 7 号" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225739928.PDF" data-title="中国西电关于召开2027年第一次临时股东会的通知"><span class="t">09:30</span> <span class="n">中国西电</span><span class="c">西安市</span></div><div class="item" data-sec="688508" data-name="芯朋微" data-time="10:00" data-loc="无锡市新吴区长江路 16 号芯朋大厦 2 楼会议室" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225741287.PDF" data-title="关于召开2027年第一次临时股东会的通知"><span class="t">10:00</span> <span class="n">芯朋微</span><span class="c">无锡市</span></div><div class="item" data-sec="300758" data-name="七彩化学" data-time="13:00" data-loc="辽宁省鞍山市海城市腾鳌镇一号路八号" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225740266.PDF" data-title="关于召开2027年第一次临时股东会的通知"><span class="t">13:00</span> <span class="n">七彩化学</span><span class="c">鞍山市</span></div><div class="item" data-sec="002713" data-name="东易日盛" data-time="14:00" data-loc="北京市朝阳区安翔北里甲 11 号院 1 号楼北京创业大厦 B 座 7" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225740936.PDF" data-title="关于召开2027年第一次临时股东会的通知"><span class="t">14:00</span> <span class="n">东易日盛</span><span class="c">北京市</span></div><div class="item" data-sec="920014" data-name="特瑞斯" data-time="14:00" data-loc="江苏省常州市新北区宝塔山路 30 号 1 楼 4 号会议室" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225744344.PDF" data-title="关于召开2027年第一次临时股东会通知公告（提供网络投票）"><span class="t">14:00</span> <span class="n">特瑞斯</span><span class="c">常州市</span></div><div class="item" data-sec="603768" data-name="常青股份" data-time="14:00" data-loc="安徽省合肥市肥西县经济技术开发区明堂山路 88 号股" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225739855.PDF" data-title="常青股份2027年第一次临时股东会会议资料"><span class="t">14:00</span> <span class="n">常青股份</span><span class="c">合肥市</span></div><div class="item" data-sec="688793" data-name="倍轻松" data-time="14:00" data-loc="广东省深圳市南山区创业路 1777 号海信南方大厦 19 楼" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225741657.PDF" data-title="关于召开2027年第一次临时股东会的通知"><span class="t">14:00</span> <span class="n">倍轻松</span><span class="c">深圳市</span></div><div class="item" data-sec="002571" data-name="德力股份" data-time="14:30" data-loc="安徽省滁州市凤阳县工业园安徽德力日用玻璃股份有限公司销售研发" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225739817.PDF" data-title="安徽德力日用玻璃股份有限公司关于召开2027年第1次临时股东会的通知"><span class="t">14:30</span> <span class="n">德力股份</span><span class="c">滁州市</span></div><div class="item" data-sec="002595" data-name="豪迈科技" data-time="14:30" data-loc="山东省高密市密水科技工业园豪迈科技 B 区办公楼（东南门）" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225739906.PDF" data-title="关于召开2027年第一次临时股东会的通知"><span class="t">14:30</span> <span class="n">豪迈科技</span><span class="c">高密市</span></div><div class="item" data-sec="003031" data-name="中瓷电子" data-time="14:30" data-loc="河北省石家庄市鹿泉经济开发区昌盛大街 21 号" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225739894.PDF" data-title="河北中瓷电子科技股份有限公司关于召开2027年第一次临时股东会的通知"><span class="t">14:30</span> <span class="n">中瓷电子</span><span class="c">石家庄市</span></div><div class="item" data-sec="300809" data-name="华辰装备" data-time="14:30" data-loc="江苏省昆山市周市镇横长泾路 333 号华辰精密装备（昆山）股份有限公司" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225740902.PDF" data-title="华辰装备关于召开2027年第一次临时股东会的通知"><span class="t">14:30</span> <span class="n">华辰装备</span><span class="c">昆山市</span></div><div class="item" data-sec="002155" data-name="湖南黄金" data-time="15:00" data-loc="长沙经济技术开发区人民东路二段 217 号 17 楼会议室" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225740613.PDF" data-title="关于召开2027年第一次临时股东会的通知"><span class="t">15:00</span> <span class="n">湖南黄金</span><span class="c">—</span></div><div class="item" data-sec="920576" data-name="天力复合" data-time="15:00" data-loc="陕西省西安市经济技术开发区泾渭工业园西金路天力复合一楼 106会议室。" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225743588.PDF" data-title="关于召开2027年第一次临时股东会通知公告（提供网络投票）"><span class="t">15:00</span> <span class="n">天力复合</span><span class="c">西安市</span></div><div class="item" data-sec="605003" data-name="众望布艺" data-time="15:00" data-loc="杭州市临平区东湖街道北沙东路 68 号 1 楼会议室" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225740422.PDF" data-title="众望布艺关于召开2027年第一次临时股东会的通知"><span class="t">15:00</span> <span class="n">众望布艺</span><span class="c">杭州市</span></div></div></div>
+    </div>
+    
+    <div class="day" style="background:#fff8f0;">
+      <div class="head" style="color:#222;">
+        <span class="dn">9</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#fff8f0;">
+      <div class="head" style="color:#222;">
+        <span class="dn">10</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">11</span>
+        <div class="count" style="background:#4caf50;">3 家</div>
+      </div>
+      <div class="list-wrap"><div class="list"><div class="item" data-sec="688308" data-name="欧科亿" data-time="14:00" data-loc="湖南省株洲市天元区马家河街道金龙社区马家河路 588 号公司六" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225740576.PDF" data-title="欧科亿关于召开2026年第三次临时股东会的通知"><span class="t">14:00</span> <span class="n">欧科亿</span><span class="c">株洲市</span></div><div class="item" data-sec="301606" data-name="绿联科技" data-time="14:30" data-loc="深圳市龙华区龙观西路龙城工业区御安 7 栋 1 楼会议室" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225741039.PDF" data-title="关于召开2027年第一次临时股东会的通知"><span class="t">14:30</span> <span class="n">绿联科技</span><span class="c">深圳市</span></div><div class="item" data-sec="300567" data-name="精测电子" data-time="15:00" data-loc="武汉市东湖新技术开发区佛祖岭四路 2 号公司会议室" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225740995.PDF" data-title="武汉精测电子集团股份有限公司关于召开2027年第一次临时股东会的通知"><span class="t">15:00</span> <span class="n">精测电子</span><span class="c">武汉市</span></div></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">12</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">13</span>
+        <div class="count" style="background:#4caf50;">1 家</div>
+      </div>
+      <div class="list-wrap"><div class="list"><div class="item" data-sec="600755" data-name="厦门国贸" data-time="14:30" data-loc="福建省厦门市湖里区仙岳路 4688 号国贸中心 5 层会议室" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225741702.PDF" data-title="厦门国贸集团股份有限公司关于召开2027年第一次临时股东会的通知"><span class="t">14:30</span> <span class="n">厦门国贸</span><span class="c">厦门市</span></div></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">14</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">15</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#fff8f0;">
+      <div class="head" style="color:#222;">
+        <span class="dn">16</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#fff8f0;">
+      <div class="head" style="color:#222;">
+        <span class="dn">17</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">18</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">19</span>
+        <div class="count" style="background:#4caf50;">1 家</div>
+      </div>
+      <div class="list-wrap"><div class="list"><div class="item" data-sec="000425" data-name="徐工机械" data-time="15:30" data-loc="江苏省徐州市经济技术开发区驮篮山路26" data-pdf="http://static.cninfo.com.cn/finalpage/2026-12-24/1225739932.PDF" data-title="关于召开2027年第一次临时股东会的通知"><span class="t">15:30</span> <span class="n">徐工机械</span><span class="c">徐州市</span></div></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">20</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">21</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">22</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#fff8f0;">
+      <div class="head" style="color:#222;">
+        <span class="dn">23</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#fff8f0;">
+      <div class="head" style="color:#222;">
+        <span class="dn">24</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">25</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">26</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">27</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">28</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">29</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#fff8f0;">
+      <div class="head" style="color:#222;">
+        <span class="dn">30</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#fff8f0;">
+      <div class="head" style="color:#222;">
+        <span class="dn">31</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">1</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">2</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">3</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">4</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">5</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#fff8f0;">
+      <div class="head" style="color:#222;">
+        <span class="dn">6</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#fff8f0;">
+      <div class="head" style="color:#222;">
+        <span class="dn">7</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">8</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">9</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">10</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">11</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#ffffff;">
+      <div class="head" style="color:#222;">
+        <span class="dn">12</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#fff8f0;">
+      <div class="head" style="color:#222;">
+        <span class="dn">13</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+    <div class="day" style="background:#fff8f0;">
+      <div class="head" style="color:#222;">
+        <span class="dn">14</span>
+        
+      </div>
+      <div class="list-wrap"><div class="list"></div></div>
+    </div>
+    
+</div>
+
+<div id="tip"></div>
+<div id="exportToast"></div>
+
+<script>
+const XLSX_B64 = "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";
+const CSV_B64  = "77u/5bqP5Y+3LOS8muiuruaXpeacnyzmmJ/mnJ8s5Lya6K6u5pe26Ze0LOivgeWIuOS7o+eggSzor4HliLjnroDnp7As55yB5Lu9LOWfjuW4gizljLrljr8s6K+m57uG5Zyw5Z2ALOWujOaVtOWcsOeCuSzlhazlkYrmoIfpopgs5YWs5ZGK5pel5pyfLFBERumTvuaOpQ0KMSwyMDI2LTEyLTI4LOaYn+acn+S4gCwxNTozMCwwMDA1ODIs5YyX6YOo5rm+5rivLOW5v+ilv+WjruaXj+iHqizmsrvljLrljZflroHluIIs6Imv5bqG5Yy6LOS9k+W8uui3rzEy5Y+35YyXLOW5v+ilv+WjruaXj+iHquayu+WMuuWNl+WugeW4guiJr+W6huWMuuS9k+W8uui3rzEy5Y+35YyXLOWFs+S6juWPrOW8gDIwMjblubTnrKzkuInmrKHkuLTml7bogqHkuJzkvJrnmoTmj5DnpLrmgKflhazlkYosMjAyNi0xMi0yNCxodHRwOi8vc3RhdGljLmNuaW5mby5jb20uY24vZmluYWxwYWdlLzIwMjYtMTItMjQvMTIyNTczOTk5Ny5QREYNCjIsMjAyNi0xMi0yOSzmmJ/mnJ/kuowsMDk6MDAsNjAxNjY5LOS4reWbveeUteW7uiwsLCwsLOS4reWbveeUteWKm+W7uuiuvuiCoeS7veaciemZkOWFrOWPuDIwMjblubTnrKzkuozmrKHkuLTml7bogqHkuJzkvJrkvJrorq7otYTmlpksMjAyNi0xMi0yNCxodHRwOi8vc3RhdGljLmNuaW5mby5jb20uY24vZmluYWxwYWdlLzIwMjYtMTItMjQvMTIyNTc0MDY5OS5QREYNCjMsMjAyNi0xMi0yOSzmmJ/mnJ/kuowsMTQ6MzAsNjAwMDM5LOWbm+W3nei3r+ahpSws5oiQ6YO95biCLOatpuS+r+WMuizph5HlhbTkuK3ot68gMTY2IOWPtyzmiJDpg73luILmrabkvq/ljLrph5HlhbTkuK3ot68gMTY2IOWPtyzlm5vlt53ot6/moaUyMDI25bm056ys5Lmd5qyh5Li05pe26IKh5Lic5Lya5Lya6K6u6LWE5paZLDIwMjYtMTItMjQsaHR0cDovL3N0YXRpYy5jbmluZm8uY29tLmNuL2ZpbmFscGFnZS8yMDI2LTEyLTI0LzEyMjU3Mzk4ODUuUERGDQo0LDIwMjYtMTItMjks5pif5pyf5LqMLDE1OjAwLDMwMDE4OCzlm73mipXmmbrog70sLCwsLCzlhbPkuo7lj6zlvIDlhazlj7gyMDI25bm056ys5LiA5qyh5Li05pe26IKh5Lic5Lya55qE5o+Q56S65oCn5YWs5ZGKLDIwMjYtMTItMjQsaHR0cDovL3N0YXRpYy5jbmluZm8uY29tLmNuL2ZpbmFscGFnZS8yMDI2LTEyLTI0LzEyMjU3NDIyODYuUERGDQo1LDIwMjYtMTItMzAs5pif5pyf5LiJLDE0OjAwLDYwMzA0OSzkuK3nrZbmqaHog7Ys5rWZ5rGf55yBLOadreW3nuW4gizpkrHloZjljLos5LiA5Y+35aSn6KGX5LiA5Y+35Lit562W5qmh6IO26ZuG5Zui6IKh5Lu95pyJ6ZmQ5YWsLOa1meaxn+ecgeadreW3nuW4gumSseWhmOWMuuS4gOWPt+Wkp+ihl+S4gOWPt+S4reetluapoeiDtumbhuWbouiCoeS7veaciemZkOWFrCwyMDI25bm056ys5LiJ5qyh5Li05pe26IKh5Lic5Lya5Lya6K6u6LWE5paZLDIwMjYtMTItMjQsaHR0cDovL3N0YXRpYy5jbmluZm8uY29tLmNuL2ZpbmFscGFnZS8yMDI2LTEyLTI0LzEyMjU3Mzk4ODcuUERGDQo2LDIwMjYtMTItMzAs5pif5pyf5LiJLDE0OjAwLDY4ODU4NizmsZ/oiKroo4XlpIcs5a6J5b6955yBLOWQiOiCpeW4gizljIXmsrPlt6XkuJrljLos5bu25a6J6LevIDM1IOWPt+WFrOWPuOS8muiuruWupCzlronlvr3nnIHlkIjogqXluILljIXmsrPlt6XkuJrljLrlu7blronot68gMzUg5Y+35YWs5Y+45Lya6K6u5a6kLOaxn+iIquijheWkhzIwMjblubTnrKzkuInmrKHkuLTml7bogqHkuJzkvJrkvJrorq7otYTmlpksMjAyNi0xMi0yNCxodHRwOi8vc3RhdGljLmNuaW5mby5jb20uY24vZmluYWxwYWdlLzIwMjYtMTItMjQvMTIyNTc0MDU3OS5QREYNCjcsMjAyNi0xMi0zMCzmmJ/mnJ/kuIksMTQ6MzAsNjg4MTIwLOWNjua1t+a4heenkSzlpKnmtKXluIIsLOa0peWNl+WMuizlkrjmsLTmsr3plYfogZrlhbTpgZMgMTEg5Y+3IDIg5Y+35qW8IDIxMDIg5Lya6K6u5a6kLOWkqea0peW4gua0peWNl+WMuuWSuOawtOayvemVh+iBmuWFtOmBkyAxMSDlj7cgMiDlj7fmpbwgMjEwMiDkvJrorq7lrqQsMjAyNuW5tOesrOWFreasoeS4tOaXtuiCoeS4nOS8muS8muiurui1hOaWmSwyMDI2LTEyLTI0LGh0dHA6Ly9zdGF0aWMuY25pbmZvLmNvbS5jbi9maW5hbHBhZ2UvMjAyNi0xMi0yNC8xMjI1NzQxMTExLlBERg0KOCwyMDI2LTEyLTMwLOaYn+acn+S4iSwxNTowMCw2MDA3MjIs6YeR54mb5YyW5belLOays+WMl+ecgSznn7PlrrbluoTluIIs6bm/5rOJ5Yy6LOaWsOWFtOi3r+enkeeAm+aZuuWIm+iwtyAzMiDlj7fmpbzlha3mpbzkvJrorq7lrqQs5rKz5YyX55yB55+z5a625bqE5biC6bm/5rOJ5Yy65paw5YW06Lev56eR54Cb5pm65Yib6LC3IDMyIOWPt+alvOWFrealvOS8muiuruWupCzph5HniZvljJblt6XlhbPkuo7lj6zlvIAyMDI25bm056ys5LiJ5qyh5Li05pe26IKh5Lic5Lya55qE5o+Q56S65oCn5YWs5ZGKLDIwMjYtMTItMjQsaHR0cDovL3N0YXRpYy5jbmluZm8uY29tLmNuL2ZpbmFscGFnZS8yMDI2LTEyLTI0LzEyMjU3Mzk5ODcuUERGDQo5LDIwMjYtMTItMzEs5pif5pyf5ZubLDE0OjAwLDY4ODgwOSzlvLrkuIDogqHku70sLCws6IuP5bee5bel5Lia5Zut5Yy65Lic6ZW/6LevIDg4IOWPtyBTMyDluaLlhazlj7jkvJrorq7lrqQs6IuP5bee5bel5Lia5Zut5Yy65Lic6ZW/6LevIDg4IOWPtyBTMyDluaLlhazlj7jkvJrorq7lrqQsMjAyNuW5tOesrOS4g+asoeS4tOaXtuiCoeS4nOS8muS8muiurui1hOaWmSwyMDI2LTEyLTI0LGh0dHA6Ly9zdGF0aWMuY25pbmZvLmNvbS5jbi9maW5hbHBhZ2UvMjAyNi0xMi0yNC8xMjI1NzQzODEyLlBERg0KMTAsMjAyNi0xMi0zMSzmmJ/mnJ/lm5ssMTQ6MzAsMzAwMTg1LOmAmuijlemHjeW3pSwsLCzlsbHkuJznnIHlvrflt57vvIjnprnln47vvInlm73lrrbpq5jmlrDmioDmnK/kuqfkuJrlvIDlj5HljLrmnKzlhazlj7g35qW85Lya6K6uLOWxseS4nOecgeW+t+W3nu+8iOemueWfju+8ieWbveWutumrmOaWsOaKgOacr+S6p+S4muW8gOWPkeWMuuacrOWFrOWPuDfmpbzkvJrorq4s5YWz5LqO5Y+s5byAMjAyNuW5tOesrOWbm+asoeS4tOaXtuiCoeS4nOS8mueahOaPkOekuuaAp+WFrOWRiiwyMDI2LTEyLTI0LGh0dHA6Ly9zdGF0aWMuY25pbmZvLmNvbS5jbi9maW5hbHBhZ2UvMjAyNi0xMi0yNC8xMjI1NzQyNDgwLlBERg0KMTEsMjAyNy0wMS0wOCzmmJ/mnJ/kupQsMDk6MzAsNjAxMTc5LOS4reWbveilv+eUtSws6KW/5a6J5biCLOmrmOaWsOWMuizllJDlhbTot68gNyDlj7cs6KW/5a6J5biC6auY5paw5Yy65ZSQ5YW06LevIDcg5Y+3LOS4reWbveilv+eUteWFs+S6juWPrOW8gDIwMjflubTnrKzkuIDmrKHkuLTml7bogqHkuJzkvJrnmoTpgJrnn6UsMjAyNi0xMi0yNCxodHRwOi8vc3RhdGljLmNuaW5mby5jb20uY24vZmluYWxwYWdlLzIwMjYtMTItMjQvMTIyNTczOTkyOC5QREYNCjEyLDIwMjctMDEtMDgs5pif5pyf5LqULDEwOjAwLDY4ODUwOCzoiq/mnIvlvq4sLOaXoOmUoeW4gizmlrDlkLTljLos6ZW/5rGf6LevIDE2IOWPt+iKr+aci+Wkp+WOpiAyIOalvOS8muiuruWupCzml6DplKHluILmlrDlkLTljLrplb/msZ/ot68gMTYg5Y+36Iqv5pyL5aSn5Y6mIDIg5qW85Lya6K6u5a6kLOWFs+S6juWPrOW8gDIwMjflubTnrKzkuIDmrKHkuLTml7bogqHkuJzkvJrnmoTpgJrnn6UsMjAyNi0xMi0yNCxodHRwOi8vc3RhdGljLmNuaW5mby5jb20uY24vZmluYWxwYWdlLzIwMjYtMTItMjQvMTIyNTc0MTI4Ny5QREYNCjEzLDIwMjctMDEtMDgs5pif5pyf5LqULDEzOjAwLDMwMDc1OCzkuIPlvanljJblraYs6L695a6B55yBLOmejeWxseW4giws5rW35Z+O5biC6IW+6bOM6ZWH5LiA5Y+36Lev5YWr5Y+3LOi+veWugeecgemejeWxseW4gua1t+WfjuW4guiFvumzjOmVh+S4gOWPt+i3r+WFq+WPtyzlhbPkuo7lj6zlvIAyMDI35bm056ys5LiA5qyh5Li05pe26IKh5Lic5Lya55qE6YCa55+lLDIwMjYtMTItMjQsaHR0cDovL3N0YXRpYy5jbmluZm8uY29tLmNuL2ZpbmFscGFnZS8yMDI2LTEyLTI0LzEyMjU3NDAyNjYuUERGDQoxNCwyMDI3LTAxLTA4LOaYn+acn+S6lCwxNDowMCwwMDI3MTMs5Lic5piT5pel55ubLOWMl+S6rOW4giws5pyd6Ziz5Yy6LOWuiee/lOWMl+mHjOeUsiAxMSDlj7fpmaIgMSDlj7fmpbzljJfkuqzliJvkuJrlpKfljqYgQiDluqcgNyzljJfkuqzluILmnJ3pmLPljLrlronnv5TljJfph4znlLIgMTEg5Y+36ZmiIDEg5Y+35qW85YyX5Lqs5Yib5Lia5aSn5Y6mIEIg5bqnIDcs5YWz5LqO5Y+s5byAMjAyN+W5tOesrOS4gOasoeS4tOaXtuiCoeS4nOS8mueahOmAmuefpSwyMDI2LTEyLTI0LGh0dHA6Ly9zdGF0aWMuY25pbmZvLmNvbS5jbi9maW5hbHBhZ2UvMjAyNi0xMi0yNC8xMjI1NzQwOTM2LlBERg0KMTUsMjAyNy0wMS0wOCzmmJ/mnJ/kupQsMTQ6MDAsOTIwMDE0LOeJueeRnuaWryzmsZ/oi4/nnIEs5bi45bee5biCLOaWsOWMl+WMuizlrp3loZTlsbHot68gMzAg5Y+3IDEg5qW8IDQg5Y+35Lya6K6u5a6kLOaxn+iLj+ecgeW4uOW3nuW4guaWsOWMl+WMuuWuneWhlOWxsei3ryAzMCDlj7cgMSDmpbwgNCDlj7fkvJrorq7lrqQs5YWz5LqO5Y+s5byAMjAyN+W5tOesrOS4gOasoeS4tOaXtuiCoeS4nOS8mumAmuefpeWFrOWRiu+8iOaPkOS+m+e9kee7nOaKleelqO+8iSwyMDI2LTEyLTI0LGh0dHA6Ly9zdGF0aWMuY25pbmZvLmNvbS5jbi9maW5hbHBhZ2UvMjAyNi0xMi0yNC8xMjI1NzQ0MzQ0LlBERg0KMTYsMjAyNy0wMS0wOCzmmJ/mnJ/kupQsMTQ6MDAsNjAzNzY4LOW4uOmdkuiCoeS7vSzlronlvr3nnIEs5ZCI6IKl5biCLOiCpeilv+WOvyznu4/mtY7mioDmnK/lvIDlj5HljLrmmI7loILlsbHot68gODgg5Y+36IKhLOWuieW+veecgeWQiOiCpeW4guiCpeilv+WOv+e7j+a1juaKgOacr+W8gOWPkeWMuuaYjuWgguWxsei3ryA4OCDlj7fogqEs5bi46Z2S6IKh5Lu9MjAyN+W5tOesrOS4gOasoeS4tOaXtuiCoeS4nOS8muS8muiurui1hOaWmSwyMDI2LTEyLTI0LGh0dHA6Ly9zdGF0aWMuY25pbmZvLmNvbS5jbi9maW5hbHBhZ2UvMjAyNi0xMi0yNC8xMjI1NzM5ODU1LlBERg0KMTcsMjAyNy0wMS0wOCzmmJ/mnJ/kupQsMTQ6MDAsNjg4NzkzLOWAjei9u+advizlub/kuJznnIEs5rex5Zyz5biCLOWNl+WxseWMuizliJvkuJrot68gMTc3NyDlj7fmtbfkv6HljZfmlrnlpKfljqYgMTkg5qW8LOW5v+S4nOecgea3seWcs+W4guWNl+WxseWMuuWIm+S4mui3ryAxNzc3IOWPt+a1t+S/oeWNl+aWueWkp+WOpiAxOSDmpbws5YWz5LqO5Y+s5byAMjAyN+W5tOesrOS4gOasoeS4tOaXtuiCoeS4nOS8mueahOmAmuefpSwyMDI2LTEyLTI0LGh0dHA6Ly9zdGF0aWMuY25pbmZvLmNvbS5jbi9maW5hbHBhZ2UvMjAyNi0xMi0yNC8xMjI1NzQxNjU3LlBERg0KMTgsMjAyNy0wMS0wOCzmmJ/mnJ/kupQsMTQ6MzAsMDAyNTcxLOW+t+WKm+iCoeS7vSzlronlvr3nnIEs5ruB5bee5biCLOWHpOmYs+WOvyzlt6XkuJrlm63lronlvr3lvrflipvml6XnlKjnjrvnkoPogqHku73mnInpmZDlhazlj7jplIDllK7noJTlj5Es5a6J5b6955yB5ruB5bee5biC5Yek6Ziz5Y6/5bel5Lia5Zut5a6J5b695b635Yqb5pel55So546755KD6IKh5Lu95pyJ6ZmQ5YWs5Y+46ZSA5ZSu56CU5Y+RLOWuieW+veW+t+WKm+aXpeeUqOeOu+eSg+iCoeS7veaciemZkOWFrOWPuOWFs+S6juWPrOW8gDIwMjflubTnrKwx5qyh5Li05pe26IKh5Lic5Lya55qE6YCa55+lLDIwMjYtMTItMjQsaHR0cDovL3N0YXRpYy5jbmluZm8uY29tLmNuL2ZpbmFscGFnZS8yMDI2LTEyLTI0LzEyMjU3Mzk4MTcuUERGDQoxOSwyMDI3LTAxLTA4LOaYn+acn+S6lCwxNDozMCwwMDI1OTUs6LGq6L+I56eR5oqALOWxseS4nOecgSzpq5jlr4bluIIs5a+G5rC056eR5oqA5bel5Lia5Zut6LGq6L+I56eR5oqAIEIg5Yy6LOWKnuWFrOalvO+8iOS4nOWNl+mXqO+8iSzlsbHkuJznnIHpq5jlr4bluILlr4bmsLTnp5HmioDlt6XkuJrlm63osarov4jnp5HmioAgQiDljLrlip7lhazmpbzvvIjkuJzljZfpl6jvvIks5YWz5LqO5Y+s5byAMjAyN+W5tOesrOS4gOasoeS4tOaXtuiCoeS4nOS8mueahOmAmuefpSwyMDI2LTEyLTI0LGh0dHA6Ly9zdGF0aWMuY25pbmZvLmNvbS5jbi9maW5hbHBhZ2UvMjAyNi0xMi0yNC8xMjI1NzM5OTA2LlBERg0KMjAsMjAyNy0wMS0wOCzmmJ/mnJ/kupQsMTQ6MzAsMDAzMDMxLOS4reeTt+eUteWtkCzmsrPljJfnnIEs55+z5a625bqE5biCLOm5v+aziee7j+a1juW8gOWPkeWMuizmmIznm5vlpKfooZcgMjEg5Y+3LOays+WMl+ecgeefs+WutuW6hOW4gum5v+aziee7j+a1juW8gOWPkeWMuuaYjOebm+Wkp+ihlyAyMSDlj7cs5rKz5YyX5Lit55O355S15a2Q56eR5oqA6IKh5Lu95pyJ6ZmQ5YWs5Y+45YWz5LqO5Y+s5byAMjAyN+W5tOesrOS4gOasoeS4tOaXtuiCoeS4nOS8mueahOmAmuefpSwyMDI2LTEyLTI0LGh0dHA6Ly9zdGF0aWMuY25pbmZvLmNvbS5jbi9maW5hbHBhZ2UvMjAyNi0xMi0yNC8xMjI1NzM5ODk0LlBERg0KMjEsMjAyNy0wMS0wOCzmmJ/mnJ/kupQsMTQ6MzAsMzAwODA5LOWNjui+sOijheWkhyzmsZ/oi4/nnIEs5piG5bGx5biCLCzlkajluILplYfmqKrplb/ms77ot68gMzMzIOWPt+WNjui+sOeyvuWvhuijheWkh++8iOaYhuWxse+8ieiCoeS7veaciemZkOWFrOWPuCzmsZ/oi4/nnIHmmIblsbHluILlkajluILplYfmqKrplb/ms77ot68gMzMzIOWPt+WNjui+sOeyvuWvhuijheWkh++8iOaYhuWxse+8ieiCoeS7veaciemZkOWFrOWPuCzljY7ovrDoo4XlpIflhbPkuo7lj6zlvIAyMDI35bm056ys5LiA5qyh5Li05pe26IKh5Lic5Lya55qE6YCa55+lLDIwMjYtMTItMjQsaHR0cDovL3N0YXRpYy5jbmluZm8uY29tLmNuL2ZpbmFscGFnZS8yMDI2LTEyLTI0LzEyMjU3NDA5MDIuUERGDQoyMiwyMDI3LTAxLTA4LOaYn+acn+S6lCwxNTowMCwwMDIxNTUs5rmW5Y2X6buE6YeRLCwsLOmVv+aymee7j+a1juaKgOacr+W8gOWPkeWMuuS6uuawkeS4nOi3r+S6jOautSAyMTcg5Y+3IDE3IOalvOS8muiuruWupCzplb/mspnnu4/mtY7mioDmnK/lvIDlj5HljLrkurrmsJHkuJzot6/kuozmrrUgMjE3IOWPtyAxNyDmpbzkvJrorq7lrqQs5YWz5LqO5Y+s5byAMjAyN+W5tOesrOS4gOasoeS4tOaXtuiCoeS4nOS8mueahOmAmuefpSwyMDI2LTEyLTI0LGh0dHA6Ly9zdGF0aWMuY25pbmZvLmNvbS5jbi9maW5hbHBhZ2UvMjAyNi0xMi0yNC8xMjI1NzQwNjEzLlBERg0KMjMsMjAyNy0wMS0wOCzmmJ/mnJ/kupQsMTU6MDAsOTIwNTc2LOWkqeWKm+WkjeWQiCzpmZXopb/nnIEs6KW/5a6J5biCLOe7j+a1juaKgOacr+W8gOWPkeWMuizms77muK3lt6XkuJrlm63opb/ph5Hot6/lpKnlipvlpI3lkIjkuIDmpbwgMTA25Lya6K6u5a6k44CCLOmZleilv+ecgeilv+WuieW4gue7j+a1juaKgOacr+W8gOWPkeWMuuazvua4reW3peS4muWbreilv+mHkei3r+WkqeWKm+WkjeWQiOS4gOalvCAxMDbkvJrorq7lrqTjgIIs5YWz5LqO5Y+s5byAMjAyN+W5tOesrOS4gOasoeS4tOaXtuiCoeS4nOS8mumAmuefpeWFrOWRiu+8iOaPkOS+m+e9kee7nOaKleelqO+8iSwyMDI2LTEyLTI0LGh0dHA6Ly9zdGF0aWMuY25pbmZvLmNvbS5jbi9maW5hbHBhZ2UvMjAyNi0xMi0yNC8xMjI1NzQzNTg4LlBERg0KMjQsMjAyNy0wMS0wOCzmmJ/mnJ/kupQsMTU6MDAsNjA1MDAzLOS8l+acm+W4g+iJuiws5p2t5bee5biCLOS4tOW5s+WMuizkuJzmuZbooZfpgZPljJfmspnkuJzot68gNjgg5Y+3IDEg5qW85Lya6K6u5a6kLOadreW3nuW4guS4tOW5s+WMuuS4nOa5luihl+mBk+WMl+aymeS4nOi3ryA2OCDlj7cgMSDmpbzkvJrorq7lrqQs5LyX5pyb5biD6Im65YWz5LqO5Y+s5byAMjAyN+W5tOesrOS4gOasoeS4tOaXtuiCoeS4nOS8mueahOmAmuefpSwyMDI2LTEyLTI0LGh0dHA6Ly9zdGF0aWMuY25pbmZvLmNvbS5jbi9maW5hbHBhZ2UvMjAyNi0xMi0yNC8xMjI1NzQwNDIyLlBERg0KMjUsMjAyNy0wMS0xMSzmmJ/mnJ/kuIAsMTQ6MDAsNjg4MzA4LOasp+enkeS6vyzmuZbljZfnnIEs5qCq5rSy5biCLOWkqeWFg+WMuizpqazlrrbmsrPooZfpgZPph5HpvpnnpL7ljLrpqazlrrbmsrPot68gNTg4IOWPt+WFrOWPuOWFrSzmuZbljZfnnIHmoKrmtLLluILlpKnlhYPljLrpqazlrrbmsrPooZfpgZPph5HpvpnnpL7ljLrpqazlrrbmsrPot68gNTg4IOWPt+WFrOWPuOWFrSzmrKfnp5Hkur/lhbPkuo7lj6zlvIAyMDI25bm056ys5LiJ5qyh5Li05pe26IKh5Lic5Lya55qE6YCa55+lLDIwMjYtMTItMjQsaHR0cDovL3N0YXRpYy5jbmluZm8uY29tLmNuL2ZpbmFscGFnZS8yMDI2LTEyLTI0LzEyMjU3NDA1NzYuUERGDQoyNiwyMDI3LTAxLTExLOaYn+acn+S4gCwxNDozMCwzMDE2MDYs57u/6IGU56eR5oqALCzmt7HlnLPluIIs6b6Z5Y2O5Yy6LOm+meinguilv+i3r+m+meWfjuW3peS4muWMuuW+oeWuiSA3IOagiyAxIOalvOS8muiuruWupCzmt7HlnLPluILpvpnljY7ljLrpvpnop4Lopb/ot6/pvpnln47lt6XkuJrljLrlvqHlrokgNyDmoIsgMSDmpbzkvJrorq7lrqQs5YWz5LqO5Y+s5byAMjAyN+W5tOesrOS4gOasoeS4tOaXtuiCoeS4nOS8mueahOmAmuefpSwyMDI2LTEyLTI0LGh0dHA6Ly9zdGF0aWMuY25pbmZvLmNvbS5jbi9maW5hbHBhZ2UvMjAyNi0xMi0yNC8xMjI1NzQxMDM5LlBERg0KMjcsMjAyNy0wMS0xMSzmmJ/mnJ/kuIAsMTU6MDAsMzAwNTY3LOeyvua1i+eUteWtkCws5q2m5rGJ5biCLOS4nOa5luaWsOaKgOacr+W8gOWPkeWMuizkvZvnpZblsq3lm5vot68gMiDlj7flhazlj7jkvJrorq7lrqQs5q2m5rGJ5biC5Lic5rmW5paw5oqA5pyv5byA5Y+R5Yy65L2b56WW5bKt5Zub6LevIDIg5Y+35YWs5Y+45Lya6K6u5a6kLOatpuaxieeyvua1i+eUteWtkOmbhuWbouiCoeS7veaciemZkOWFrOWPuOWFs+S6juWPrOW8gDIwMjflubTnrKzkuIDmrKHkuLTml7bogqHkuJzkvJrnmoTpgJrnn6UsMjAyNi0xMi0yNCxodHRwOi8vc3RhdGljLmNuaW5mby5jb20uY24vZmluYWxwYWdlLzIwMjYtMTItMjQvMTIyNTc0MDk5NS5QREYNCjI4LDIwMjctMDEtMTMs5pif5pyf5LiJLDE0OjMwLDYwMDc1NSzljqbpl6jlm73otLgs56aP5bu655yBLOWOpumXqOW4gizmuZbph4zljLos5LuZ5bKz6LevIDQ2ODgg5Y+35Zu96LS45Lit5b+DIDUg5bGC5Lya6K6u5a6kLOemj+W7uuecgeWOpumXqOW4gua5lumHjOWMuuS7meWys+i3ryA0Njg4IOWPt+Wbvei0uOS4reW/gyA1IOWxguS8muiuruWupCzljqbpl6jlm73otLjpm4blm6LogqHku73mnInpmZDlhazlj7jlhbPkuo7lj6zlvIAyMDI35bm056ys5LiA5qyh5Li05pe26IKh5Lic5Lya55qE6YCa55+lLDIwMjYtMTItMjQsaHR0cDovL3N0YXRpYy5jbmluZm8uY29tLmNuL2ZpbmFscGFnZS8yMDI2LTEyLTI0LzEyMjU3NDE3MDIuUERGDQoyOSwyMDI3LTAxLTE5LOaYn+acn+S6jCwxNTozMCwwMDA0MjUs5b6Q5bel5py65qKwLOaxn+iLj+ecgSzlvpDlt57luIIs57uP5rWO5oqA5pyv5byA5Y+R5Yy6LOmpruevruWxsei3rzI2LOaxn+iLj+ecgeW+kOW3nuW4gue7j+a1juaKgOacr+W8gOWPkeWMuumpruevruWxsei3rzI2LOWFs+S6juWPrOW8gDIwMjflubTnrKzkuIDmrKHkuLTml7bogqHkuJzkvJrnmoTpgJrnn6UsMjAyNi0xMi0yNCxodHRwOi8vc3RhdGljLmNuaW5mby5jb20uY24vZmluYWxwYWdlLzIwMjYtMTItMjQvMTIyNTczOTkzMi5QREYNCg==";
+
+function b64ToBlob(b64, mime) {
+  const bin = atob(b64);
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+}
+function download(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 100);
+}
+function showToast(msg) {
+  const t = document.getElementById('exportToast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+document.getElementById('exportXlsx').addEventListener('click', e => {
+  e.target.disabled = true;
+  try {
+    const blob = b64ToBlob(XLSX_B64,
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    download(blob, '股东大会_29场_2026-12-25.xlsx');
+    showToast('✅ Excel 已下载 · 4 个 Sheet');
+  } finally {
+    e.target.disabled = false;
+  }
+});
+document.getElementById('exportCsv').addEventListener('click', e => {
+  e.target.disabled = true;
+  try {
+    const blob = b64ToBlob(CSV_B64, 'text/csv;charset=utf-8');
+    download(blob, '股东大会_29场_2026-12-25.csv');
+    showToast('✅ CSV 已下载');
+  } finally {
+    e.target.disabled = false;
+  }
+});
+
+const tip = document.getElementById('tip');
+document.querySelectorAll('.item').forEach(el => {
+  el.addEventListener('mouseenter', e => {
+    const d = el.dataset;
+    tip.innerHTML = `
+      <h3>${d.sec} ${d.name}</h3>
+      <div class="row"><span class="label">时间</span>${d.time}</div>
+      <div class="row"><span class="label">地点</span>${d.loc}</div>
+      <div class="row"><span class="label">公告</span><a href="${d.pdf}" target="_blank">查看 PDF →</a></div>
+      <div class="row" style="color:#888;font-size:11px;margin-top:4px;">${d.title}</div>
+    `;
+    tip.style.display = 'block';
+    const r = el.getBoundingClientRect();
+    let left = r.right + 8, top = r.top;
+    if (left + 400 > window.innerWidth) left = r.left - 400;
+    if (top + 200 > window.innerHeight) top = window.innerHeight - 220;
+    tip.style.left = left + 'px';
+    tip.style.top = top + 'px';
+  });
+  el.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+});
+</script>
+</body>
+</html>
